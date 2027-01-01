@@ -3,6 +3,7 @@ use dev_acl::http::controllers::admin_user;
 use dev_acl::models::User;
 use dev_base::events::{CreatedContentEvent, DeletedContentEvent, UpdatedContentEvent};
 use dev_base::i18n::trans;
+use dev_base::supports::keys::{Key, KeyedInsert};
 use dev_base::views::{Breadcrumb, Page};
 use laravel::auth::Authenticated;
 use laravel::db::{self, col};
@@ -71,14 +72,14 @@ pub async fn create(user: Authenticated<User>, request: Request) -> laravel::Res
     form_page(&user, &request, trans("modules/faq-box::faq-box.faq_item_create", &[]), None).await
 }
 
-pub async fn edit(user: Authenticated<User>, Params(id): Params<u64>, request: Request) -> laravel::Result<View> {
+pub async fn edit(user: Authenticated<User>, Params(id): Params<Key>, request: Request) -> laravel::Result<View> {
     let row: FaqItem = db::table("faq_items").filter(col("id").eq(id)).first().await?.or_abort(404)?;
     let name = dev_base::supports::form_boxes::record_name(MODEL, id, &row.name).await;
     let title = trans("core/base::forms.edit_item", &[("name", name.as_str())]);
     form_page(&user, &request, title, Some(row)).await
 }
 
-fn after_save(submitter: Option<&str>, id: u64, message: &str) -> Redirect {
+fn after_save(submitter: Option<&str>, id: Key, message: &str) -> Redirect {
     let to = if submitter == Some("apply") { laravel::url::to(&format!("/admin/faq-items/{id}")) } else { laravel::url::to("/admin/faq-items") };
     Redirect::to(&to).with("success_msg", trans(message, &[]))
 }
@@ -88,14 +89,14 @@ pub async fn store(actor: Authenticated<User>, valid: ValidRequest<FaqItemReques
     let mut raw: Value = request.parse()?;
     dev_base::supports::safe_content::clean_body(&mut raw);
     dev_base::supports::safe_content::clean_in_place(&mut input.name);
-    let id: i64 = db::table("faq_items")
-        .insert_get_id(db::values! { name: input.name, status: input.status, created_at: laravel::now(), updated_at: laravel::now() }, "id")
+    let id = db::table("faq_items")
+        .insert_keyed(db::values! { name: input.name, status: input.status, created_at: laravel::now(), updated_at: laravel::now() })
         .await?;
     laravel::event::dispatch(CreatedContentEvent { screen: "faq_item".to_owned(), input: raw, data: Some(json!({ "class": MODEL, "id": id })), actor_id: Some(actor.id) }).await?;
-    Ok(after_save(input.submitter.as_deref(), id as u64, "core/base::notices.create_success_message"))
+    Ok(after_save(input.submitter.as_deref(), id, "core/base::notices.create_success_message"))
 }
 
-pub async fn update(actor: Authenticated<User>, Params(id): Params<u64>, valid: ValidRequest<FaqItemRequest>) -> laravel::Result<Redirect> {
+pub async fn update(actor: Authenticated<User>, Params(id): Params<Key>, valid: ValidRequest<FaqItemRequest>) -> laravel::Result<Redirect> {
     let (mut input, request) = valid.into_parts();
     let mut raw: Value = request.parse()?;
     dev_base::supports::safe_content::clean_body(&mut raw);
@@ -108,7 +109,7 @@ pub async fn update(actor: Authenticated<User>, Params(id): Params<u64>, valid: 
     Ok(after_save(input.submitter.as_deref(), id, "core/base::notices.update_success_message"))
 }
 
-pub async fn destroy(actor: Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Json<Value>> {
+pub async fn destroy(actor: Authenticated<User>, Params(id): Params<Key>) -> laravel::Result<Json<Value>> {
     if db::table("faq_items").filter(col("id").eq(id)).count().await? == 0 {
         return Err(laravel::abort(404));
     }

@@ -8,7 +8,7 @@ It is what the two generators of the CMS write, with nothing hidden, so you can 
 
 ## Install it
 
-You need Rustavel 1.9.0 or newer, running from its **source code**, with Rust on the server. A site set up with the install command runs a compiled program and cannot build a module.
+You need Rustavel 2.0.0 or newer, running from its **source code**, with Rust on the server. A site set up with the install command runs a compiled program and cannot build a module.
 
 - **In the admin:** open **Modules → Add modules**, drop `faq-box.zip` on the page and press **Install**. The program is compiled with the module while the site keeps running.
 - **In the terminal:** `rustavel dev:module:install faq-box.zip`
